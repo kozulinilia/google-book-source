@@ -40,6 +40,7 @@
                 <button class="btn btn-primary" data-action="findDoubles">Найти дублирующиеся фото</button>
                 <div data-id="duplicate-img"></div>
             </div>
+            <div data-id="selected-rows"></div>
         </div>
 
         <div data-id="edit-book-block" style="display: none" align-items-end>
@@ -97,11 +98,25 @@
     <div data-component="table" data-id="table2"></div>
     <div data-id="delete-modal" class="custom-modal">
         <div class="custom-modal-content">
-            <div>Вы уверены, что хотите удалить книгу</div>
+            <div>Вы уверены, что хотите удалить книги</div>
+            <div data-id="delete-modal-content"></div>
             <div style="font-size:20px" data-id="del-book-name"></div>
             <div style="margin-top:25px;">
                 <button class="btn btn-danger" data-action="submitDelete">Удалить</button>
                 <button class="btn btn-primary" data-action="cancelDelete">Отмена</button>
+            </div>
+        </div>
+    </div>
+    <div data-id="move-modal" class="custom-modal">
+        <div class="custom-modal-content">
+            <div>Вы уверены, что хотите переместить книги</div>
+            <label>Номер коробки</label>
+            <input type="text" data-id="move-box-number"></input>
+            <div data-id="move-modal-content"></div>
+            <div style="font-size:20px" data-id="del-book-name"></div>
+            <div style="margin-top:25px;">
+                <button class="btn btn-danger" data-action="submitMove">Переместить</button>
+                <button class="btn btn-primary" data-action="cancelMove">Отмена</button>
             </div>
         </div>
     </div>
@@ -145,6 +160,7 @@
             root = document.querySelector(`[data-id="root"]`)
             vars = ns.VarContainer.create(root)
             vars.get("edit-book-block").hide()
+            vars.get("selected-rows").hide()
             loaderEl = loader
             root.addEventListener('click', clickHandler)
             root.addEventListener('change', changeHandler)
@@ -170,10 +186,26 @@
                     customTableFunction,
                     pageSize,
                     filteredData,
+                    NUMBER_ROW
                 )
                 tableObject.render(filteredData)
+                tableElement.addEventListener('tableRowSelect', tableHandler)
                 loaderEl.hide('edit-book/init')
             }).getFilteredData()
+        }
+
+        function tableHandler(event) {
+            const selectedInfo = vars.get('selected-rows')
+            const count = event.detail.count
+            if (count > 0) {
+                selectedInfo.element.textContent = `Выделено ${count} строк`
+                const editButtons = createEditComponent()
+                selectedInfo.element.appendChild(editButtons)
+                selectedInfo.show()
+                return
+            }
+            selectedInfo.hide()
+            selectedInfo.element.textContent = ''
         }
 
         function clickHandler(event) {
@@ -236,30 +268,41 @@
                     vars.get("edit-book-block").hide()
                     vars.get("search-book-block").show(true)
                     break;
-                case "deleteBook":
-                    deletedBookId = el.dataset.value
-                    row = fullDataMap.get(Number(deletedBookId))
-                    vars.get("del-book-name").set(row[NAME_ROW])
-                    vars.get("delete-modal").show()
+                case "deleteBooks":
+                    previewBooks("delete-modal", "delete-modal-content")
+                    break;
+                case "moveBooks":
+                    previewBooks("move-modal", "move-modal-content")
                     break;
                 case "submitDelete":
                     vars.get("delete-modal").hide()
                     loaderEl.show('edit-book/submitDelete')
                     google.script.run
                         .withSuccessHandler(result => {
-                            if (result) {
-                                showError("", false);
-                                refreshData(() => loaderEl.hide('edit-book/submitDelete'))
+                            if (result.length > 0) {
+                                const failedBooks = getBooksNamesByIds(result)
+                                showError("не удалены " + failedBooks.join(','), true);
+                            } else {
+                                showError("", false)
                             }
+                            refreshData(() => loaderEl.hide('edit-book/submitDelete'))
+                            tableObject.clearSelectedRows()
                         })
                         .withFailureHandler(error => {
                             showError(error, true);
                             loaderEl.hide('edit-book/submitDelete')
                         })
-                        .deleteRowById(deletedBookId);
+                        .deleteRowByIds(tableObject.selectedRows);
+                    break;
+                case "submitMove":
+                    submitMoveBooks()
                     break;
                 case "cancelDelete":
                     vars.get("delete-modal").hide()
+                    break;
+                case "cancelMove":
+                    vars.get('move-box-number').value = ''
+                    vars.get("move-modal").hide()
                     break;
                 case "findDoubles":
                     findDuplicateImages();
@@ -276,6 +319,57 @@
                 default:
                     console.error('[clickHandler] Unknown action ' + action)
             }
+        }
+
+        function previewBooks(modalId, modalContentId) {
+            const books = getBooksNamesByIds(tableObject.selectedRows)
+            const ulEl = document.createElement('ul')
+            books.forEach(book => {
+                const liEl = document.createElement('li')
+                liEl.textContent = book
+                ulEl.appendChild(liEl)
+            })
+            vars.get(modalContentId).element.innerHTML = ''
+            vars.get(modalContentId).element.appendChild(ulEl)
+            vars.get(modalId).show()
+        }
+
+        function submitMoveBooks() {
+            const boxNum = Number(vars.get('move-box-number').value);
+            if (!boxNum) {
+                const warning = document.createElement("div")
+                warning.textContent = "нужно указать правильный номер коробки"
+                vars.get("move-modal-content").element.appendChild(warning)
+                return
+            }
+            vars.get("move-modal").hide()
+            loaderEl.show('edit-book/submitMove')
+            google.script.run
+                .withSuccessHandler(result => {
+                    if (result.length > 0) {
+                        const failedBooks = getBooksNamesByIds(result)
+                        showError("не перемещены " + failedBooks.join(','), true);
+                    } else {
+                        showError("", false)
+                    }
+                    vars.get('move-box-number').value = ''
+                    refreshData(() => loaderEl.hide('edit-book/submitMove'))
+                    tableObject.clearSelectedRows()
+                })
+                .withFailureHandler(error => {
+                    showError(error, true);
+                    loaderEl.hide('edit-book/submitMove')
+                })
+                .moveBooksToBox(tableObject.selectedRows, boxNum);
+        }
+
+        function getBooksNamesByIds(ids) {
+            const names = []
+            ids.forEach(id => {
+                const row = fullDataMap.get(Number(id))
+                names.push(row[NAME_ROW])
+            })
+               return names
         }
 
         function assignFields(row, id) {
@@ -395,18 +489,33 @@
             tableObject.render(filteredData)
         }
 
+        function createEditComponent() {
+            const linkEl = document.createElement("div")
+            linkEl.style = "display: flex;flex-direction: column;"
+            linkEl.appendChild(ns.Common.createLinkAction(tableObject.selectedRows.length, 'moveBooks', "переместить"))
+            linkEl.appendChild(ns.Common.createLinkAction(tableObject.selectedRows.length, 'deleteBooks', "удалить"))
+            return linkEl
+        }
+
         function customTableFunction(td, index, cell, row) {
             if (index === 5) {
                 const linkEl = document.createElement("div")
-                linkEl.style = "display: flex;flex-direction: column;"
                 linkEl.appendChild(ns.Common.createLinkAction(row[NUMBER_ROW], 'editBook', "редактировать"))
-                linkEl.appendChild(ns.Common.createLinkAction(row[NUMBER_ROW], 'deleteBook', "удалить"))
                 td.appendChild(linkEl)
             } else if (index === NAME_ROW) {
+                const limit = 40
                 const linkEl = document.createElement("div")
-                linkEl.appendChild(ns.Common.createLinkAction(row[NUMBER_ROW] + '.jpg', 'openImage', cell))
+                let name = ''
+                if (cell.length > limit ) {
+                    name = cell.slice(0, limit)
+                    td.setAttribute('title', cell)
+                } else {
+                    name = cell
+                }
+                linkEl.appendChild(ns.Common.createLinkAction(row[NUMBER_ROW] + '.jpg', 'openImage', name))
                 td.appendChild(linkEl)
-            } else {
+            }
+            else {
                 td.textContent = cell;
             }
         }
@@ -449,7 +558,6 @@
         }
 
         function openImageInModal(name) {
-            console.log('openImageInModal', name)
             loaderEl.show('edit-book/openImageInModal')
             google.script.run
                 .withSuccessHandler(image => {
@@ -471,6 +579,7 @@
             if (root) {
                 root.removeEventListener('click', clickHandler)
                 root.removeEventListener('change', changeHandler)
+                root.querySelector(`[data-id="table2"]`).removeEventListener('tableRowSelect', tableHandler)
             }
             if (vars) {
                 vars.forEach((value, key) => {

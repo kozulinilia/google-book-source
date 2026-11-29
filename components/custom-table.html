@@ -6,9 +6,12 @@
                 headers,
                 customTableFunction,
                 pageSize,
-                rows = []
+                rows = [],
+                idIndex = 0,
             ) {
                 this.root = element
+                this.selectedRows = []
+                this.idIndex = idIndex
                 this.headers = headers
                 this.tdFunction = customTableFunction
                 this.tableData = rows
@@ -16,9 +19,9 @@
                 this.pageSize = pageSize
                 this.customTable = this.createTable()
                 this.reloadTable()
-                this.pagination = this.createPagination()
+                this.root.appendChild(this.createPagination())
                 this.root.appendChild(this.customTable)
-                this.root.appendChild(this.pagination)
+                this.root.appendChild(this.createPagination())
                 this.root.addEventListener('click', this.clickHandler)
                 this.render()
             }
@@ -75,6 +78,9 @@
             reloadTable() {
                 this.customTable.innerHTML = ""
                 const headerRow = document.createElement("tr");
+                let thSelect = document.createElement("th");
+                thSelect.textContent = '';
+                headerRow.appendChild(thSelect);
                 this.headers.forEach(h => {
                     const th = document.createElement("th");
                     th.textContent = h;
@@ -84,6 +90,8 @@
                 const pageRows = this.getPageRows()
                 pageRows.forEach(row => {
                     const tr = document.createElement("tr");
+                    const selectTd = this.createSelectCheckBox(row)
+                    tr.appendChild(selectTd);
                     row.forEach((cell, index) => {
                         const td = document.createElement("td");
                         this.tdFunction(td, index, cell, row);
@@ -91,6 +99,43 @@
                     });
                     this.customTable.appendChild(tr);
                 });
+            }
+
+            createSelectCheckBox(row) {
+                const selectTd = document.createElement("td");
+                const checkBox = document.createElement('input');
+                checkBox.setAttribute('type', 'checkbox')
+                checkBox.checked = this.selectedRows.findIndex(item => String(row[this.idIndex]) === String(item)) >= 0
+                checkBox.setAttribute("data-action", "selectRow")
+                checkBox.setAttribute("data-id", row[this.idIndex])
+                selectTd.appendChild(checkBox);
+                return selectTd
+            }
+
+            selectRow(id) {
+                const index = this.selectedRows.findIndex(item => {
+                    return item === id
+                });
+                if (index < 0) {
+                    this.selectedRows.push(id)
+                } else {
+                    this.selectedRows.splice(index, 1)
+                }
+                this.pushSelectRowEvent()
+            }
+
+            clearSelectedRows() {
+                this.selectedRows = [];
+                this.pushSelectRowEvent()
+            }
+
+            pushSelectRowEvent() {
+                const event = new CustomEvent('tableRowSelect', {
+                    detail: { type: 'selectRow', count: this.selectedRows.length }, // Любые данные для родителя
+                    bubbles: true,
+                    composed: true
+                });
+                this.root.dispatchEvent(event);
             }
 
             skipPage() {
@@ -125,6 +170,8 @@
 
             clickHandler = (event) => {
                 const action = event.target.dataset.action
+                const id = event.target.dataset.id
+                const target = event.target
                 if (action === 'prevPage') {
                     event.stopPropagation()
                     this.prevPage()
@@ -132,6 +179,10 @@
                 if (action === 'nextPage') {
                     event.stopPropagation()
                     this.nextPage()
+                }
+                if (action === 'selectRow') {
+                    event.stopPropagation()
+                    this.selectRow(id)
                 }
             }
         }
@@ -142,6 +193,7 @@
             customTableFunction,
             pageSize,
             rows = [],
+            indexId,
         ) {
             element.innerHTML = ""
             return new Table(
@@ -150,6 +202,7 @@
                 customTableFunction,
                 pageSize,
                 rows,
+                indexId,
             )
         }
 

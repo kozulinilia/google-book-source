@@ -323,6 +323,26 @@ function replaceRowById(id, newRow) {
     throw new Error("Строка с ID не найдена");
 }
 
+function changeBoxById(id, boxNum) {
+    const date = getNowDate()
+    loadEnvironment();
+
+    const ss = SpreadsheetApp.openById(GLOBAL.tableId);
+    const sh = ss.getSheetByName(GLOBAL.booksSheet);
+
+    const data = sh.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+        if (Math.ceil(data[i][BOOK_ID_ROW]) === Math.ceil(id)) {
+            sh.getRange(i + 1, BOX_ROW+1).setValue(boxNum);
+            sh.getRange(i + 1, DATE_ROW+1).setValue(date);
+            return;
+        }
+    }
+
+    throw new Error("Строка с ID не найдена");
+}
+
 function updateByTextFinder(id) {
     loadEnvironment();
     const ss = SpreadsheetApp.openById(GLOBAL.tableId);
@@ -350,6 +370,34 @@ function deleteRowById(id) {
     }
 
     return true;
+}
+
+function deleteRowByIds(ids) {
+    const failed = []
+    ids.forEach(id => {
+        const result = deleteRowById(id)
+        if (!result) {
+            failed.push(id)
+        }
+    })
+
+    return failed;
+}
+
+function moveBooksToBox(ids, boxNum) {
+    if (!Number(boxNum)) {
+        throw new Error("Номер коробки не верный");
+    }
+    const failedBooks = []
+    ids.forEach(id => {
+        try {
+            changeBoxById(id, boxNum)
+        }
+        catch(error) {
+            failedBooks.push(id)
+        }
+    })
+    return failedBooks
 }
 
 function removeRowById(id) {
