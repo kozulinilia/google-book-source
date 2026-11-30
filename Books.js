@@ -19,7 +19,7 @@ const ORDER_COLUMN_NUMBER = 16;
 class BookInst {
     constructor(type, data, id = null) {
         this.status = '';
-        switch(type) {
+        switch (type) {
             case rowType:
                 this.theme = data[2]
                 this.author = data[5]
@@ -59,6 +59,7 @@ class BookInst {
                 break;
         }
     }
+
     toRow() {
         return [
             this.theme,
@@ -73,6 +74,7 @@ class BookInst {
             this.order,
         ]
     }
+
     toObj() {
         return {
             theme: this.theme,
@@ -209,6 +211,16 @@ function bookDateTime(value) {
     return isNaN(parsed) ? 0 : parsed
 }
 
+function parseDateTimeString(dateTime) {
+    const match = String(dateTime).match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/)
+    if (!match) {
+        return 0;
+    }
+    const [day, month, year] = dateTime.split('.')
+    const date = new Date(year, month, day)
+    return date.getTime()
+}
+
 function addNewBook(id = null) {
     loadEnvironment();
     const ss = SpreadsheetApp.openById(GLOBAL.tableId);
@@ -334,8 +346,8 @@ function changeBoxById(id, boxNum) {
 
     for (let i = 1; i < data.length; i++) {
         if (Math.ceil(data[i][BOOK_ID_ROW]) === Math.ceil(id)) {
-            sh.getRange(i + 1, BOX_ROW+1).setValue(boxNum);
-            sh.getRange(i + 1, DATE_ROW+1).setValue(date);
+            sh.getRange(i + 1, BOX_ROW + 1).setValue(boxNum);
+            sh.getRange(i + 1, DATE_ROW + 1).setValue(date);
             return;
         }
     }
@@ -392,8 +404,7 @@ function moveBooksToBox(ids, boxNum) {
     ids.forEach(id => {
         try {
             changeBoxById(id, boxNum)
-        }
-        catch(error) {
+        } catch (error) {
             failedBooks.push(id)
         }
     })
@@ -417,4 +428,34 @@ function removeRowById(id) {
 function addNewBookWithImage() {
     loadEnvironment()
     const lastRow = getLastRowInSheet(GLOBAL.tableId)
+}
+
+function findOldBooks(timestamp) {
+    loadEnvironment()
+    const ss = SpreadsheetApp.openById(GLOBAL.tableId);
+    const sheet = ss.getSheetByName(GLOBAL.booksSheet);
+
+    const data = sheet.getDataRange().getValues();
+    const rawHeader = data.shift();
+    const header = convertOutputBookRow(rawHeader);
+    if (!header[header.length - 1]) {
+        header[header.length - 1] = 'Дата';
+    }
+
+    const result = data.filter(row => {
+        let date = row[DATE_ROW]
+        if (date === '') {
+            date = 0
+        } else {
+            date = (new Date(date)).getTime()
+        }
+        const matchDate = date < timestamp;
+        const matchStatus = row[STATE_ROW] === FREE_STATUS;
+
+        return matchDate && matchStatus;
+    })
+        .map(row => convertOutputBookRow(row));
+
+    return {header, rows: result};
+
 }

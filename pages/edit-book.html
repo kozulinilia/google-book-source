@@ -37,8 +37,12 @@
                 </div>
             </div>
             <div style="float:right;">
-                <button class="btn btn-primary" data-action="findDoubles">Найти дублирующиеся фото</button>
-                <div data-id="duplicate-img"></div>
+                <button
+                        class="btn btn-primary"
+                        data-id="old-books"
+                        data-action="openFindOldBooksModal">
+                    Показать старые книги
+                </button>
             </div>
             <div data-id="selected-rows"></div>
         </div>
@@ -124,6 +128,22 @@
         <div class="image-modal-content">
             <button class="btn btn-danger float-right" data-action="closeImageModal">X</button>
             <img class="responsive-img" data-id="img" src=""/>
+        </div>
+    </div>
+    <div data-id="old-book-modal" class="custom-modal">
+        <div class="custom-modal-content">
+            <div>Показать старые книги, которые лежат дольше</div>
+            <input type="number" data-id="date-filter-count"></input>
+            <select class="form-select" data-id="date-filter">
+                <option value="86400">день</option>
+                <option value="604800">неделя</option>
+                <option value="2592000">месяц</option>
+                <option value="31536000">год</option>
+            </select>
+            <div style="margin-top:25px;">
+                <button class="btn btn-success" data-action="submitFindOldBooks">Показать</button>
+                <button class="btn btn-danger" data-action="cancelFindOldBooks">Отмена</button>
+            </div>
         </div>
     </div>
 </div>
@@ -219,7 +239,7 @@
             if (action === 'changeTheme' || action === 'changeFilter') {
                 return
             }
-            
+
             let id = 0
             let row = 0
             let book = {}
@@ -307,6 +327,18 @@
                 case "findDoubles":
                     findDuplicateImages();
                     break;
+                case "openFindOldBooksModal":
+                    vars.get('old-book-modal').show()
+                    break;
+                case "submitFindOldBooks":
+                    submitFindOldBooks()
+                    break;
+                case "cancelFindOldBooks":
+                    cancelFindOldBooks();
+                    break;
+                case "resetShowOldBooks":
+                    resetShowOldBooks()
+                    break;
                 case "resetSearch":
                     resetSearch();
                     break;
@@ -369,7 +401,7 @@
                 const row = fullDataMap.get(Number(id))
                 names.push(row[NAME_ROW])
             })
-               return names
+            return names
         }
 
         function assignFields(row, id) {
@@ -506,7 +538,7 @@
                 const limit = 60
                 const linkEl = document.createElement("div")
                 let name = ''
-                if (cell.length > limit ) {
+                if (cell.length > limit) {
                     name = cell.slice(0, limit)
                     td.setAttribute('title', cell)
                 } else {
@@ -514,8 +546,7 @@
                 }
                 linkEl.appendChild(ns.Common.createLinkAction(row[NUMBER_ROW] + '.jpg', 'openImage', name))
                 td.appendChild(linkEl)
-            }
-            else {
+            } else {
                 td.textContent = cell;
             }
         }
@@ -571,6 +602,60 @@
                 })
                 .getImageFileByName(name);
         }
+
+        function submitFindOldBooks() {
+            if (!vars.get('date-filter-count').value) {
+                showError('нужно выбрать количество', true)
+            }
+            const timestamp = Date.now() - (vars.get('date-filter-count').value * vars.get('date-filter').value * 1000)
+            loaderEl.show('edit-book/submitFindOld')
+            google.script.run
+                .withSuccessHandler(rows => {
+                    tableObject.skipPage()
+                    tableObject.render(rows['rows'])
+                    changeButton(
+                        vars.get("old-books").element,
+                        'Сброс показа старых книг(' + rows['rows'].length + ')',
+                        'resetShowOldBooks',
+                        true,
+                    )
+                    loaderEl.hide('edit-book/submitFindOld')
+                    vars.get('old-book-modal').hide()
+                })
+                .withFailureHandler(error => {
+                    showError(error, true);
+                    loaderEl.hide('edit-book/submitFindOld')
+                    vars.get('old-book-modal').hide()
+                })
+                .findOldBooks(timestamp);
+        }
+
+        function cancelFindOldBooks() {
+
+            vars.get('date-filter-count').value = 1
+            vars.get('date-filter').value = '2592000'
+            vars.get('old-book-modal').hide()
+        }
+
+        function changeButton(element, name, action, isReset = false) {
+            element.innerText = name
+            element.setAttribute('data-action', action)
+            const removedClass = isReset ? 'btn-primary' : 'btn-danger'
+            const addedClass = isReset ? 'btn-danger' : 'btn-primary'
+            element.classList.remove(removedClass)
+            element.classList.add(addedClass)
+        }
+
+        function resetShowOldBooks() {
+            resetSearch()
+            tableObject.clearSelectedRows()
+            changeButton(
+                vars.get("old-books").element,
+                'Показать старые книги',
+                'openFindOldBooksModal',
+            )
+        }
+
 
         function destroy() {
             if (tableObject) {

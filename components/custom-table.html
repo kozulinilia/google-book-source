@@ -19,7 +19,6 @@
                 this.pageSize = pageSize
                 this.customTable = this.createTable()
                 this.reloadTable()
-                this.root.appendChild(this.createPagination())
                 this.root.appendChild(this.customTable)
                 this.root.appendChild(this.createPagination())
                 this.root.addEventListener('click', this.clickHandler)

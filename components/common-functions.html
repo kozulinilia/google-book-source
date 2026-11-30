@@ -1,7 +1,7 @@
 <script>
     (function (ns) {
         function createBtn(
-            name, type, action, value, isSmall = false
+            id, name, type, action, value = null, isSmall = false
         ) {
             const btn = document.createElement('button')
             const classList = ["btn"]
@@ -19,7 +19,8 @@
             if (isSmall) {
                 classList.push("btn-sm")
             }
-            btn.className = classList.join(' ')
+            btn.classList.add(...classList)
+            btn.setAttribute('data-id', id)
             btn.setAttribute('data-action', action)
             btn.setAttribute('data-value', value)
             btn.innerText = name
